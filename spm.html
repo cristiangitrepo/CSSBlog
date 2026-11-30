@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Super Plataformas · estilo Mario</title>
+  <style>
+    :root {
+      --bg: #f3efe6;
+      --fg: #1d1d1f;
+      --panel: #fff;
+      --mut: #666;
+      --accent: #e52521;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px)
+    }
+
+    @media (prefers-color-scheme:dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #15161a;
+        --fg: #ececec;
+        --panel: #23252b;
+        --mut: #9a9aa3
+      }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #15161a;
+      --fg: #ececec;
+      --panel: #23252b;
+      --mut: #9a9aa3
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px)
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 16px
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      letter-spacing: .5px
+    }
+
+    h1 span {
+      color: var(--accent)
+    }
+
+    #juego {
+      width: 100%;
+      max-width: 800px;
+      aspect-ratio: 800/440;
+      display: block;
+      border-radius: 10px;
+      border: 3px solid var(--fg);
+      background: #5c94fc;
+      image-rendering: pixelated;
+      touch-action: none
+    }
+
+    .pad {
+      display: none;
+      width: 100%;
+      max-width: 800px;
+      justify-content: space-between;
+      gap: 10px
+    }
+
+    .pad div {
+      display: flex;
+      gap: 10px
+    }
+
+    .pad button {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 2px solid var(--fg);
+      background: var(--panel);
+      color: var(--fg);
+      font-size: 1.4rem;
+      font-weight: 700;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none
+    }
+
+    .pad button:active {
+      background: var(--accent);
+      color: #fff
+    }
+
+    @media (hover:none) and (pointer:coarse) {
+      .pad {
+        display: flex
+      }
+    }
+
+    .ayuda {
+      max-width: 800px;
+      color: var(--mut);
+      font-size: .85rem;
+      text-align: center;
+      line-height: 1.5;
+      margin: 0
+    }
+
+    kbd {
+      background: var(--panel);
+      border: 1px solid var(--mut);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: .8rem
+    }
+  </style>
+</head>
+
+<body>
+  <h1>SUPER <span>PLATAFORMAS</span></h1>
+  <canvas id="juego"></canvas>
+  <div class="pad">
+    <div><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button></div>
+    <div><button data-k="KeyX">B</button><button data-k="Space">A</button></div>
+  </div>
+  <p class="ayuda"><kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd> mover · <kbd>Espacio</kbd> / <kbd>↑</kbd>
+    saltar (mantén para saltar más alto) · <kbd>Shift</kbd> correr · <kbd>P</kbd> pausa · pisa a los enemigos y golpea
+    los bloques desde abajo</p>
+
+  <script>
+    "use strict";
+    /* ============ config ============ */
+    const CFG = { T: 40, W: 800, H: 440, GRAV: .55, SALTO: -12.8, ACEL: .55, FRIC: .8, VMAX: 4.5, VCAIDA: 14, VIDAS: 3, TIEMPO: 300 };
+    const COLS = 120, FILAS = 11;
+
+    /* ============ controles ============ */
+    class Controles {
+      constructor() {
+        this.k = {};
+        addEventListener("keydown", e => {
+          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+          this.k[e.code] = true;
+        });
+        addEventListener("keyup", e => { this.k[e.code] = false; });
+        document.querySelectorAll("[data-k]").forEach(b => {
+          const c = b.dataset.k;
+          b.addEventListener("pointerdown", e => { e.preventDefault(); this.k[c] = true; });
+          ["pointerup", "pointerleave", "pointercancel"].forEach(t => b.addEventListener(t, () => { this.k[c] = false; }));
+        });
+      }
+      get izq() { return this.k.ArrowLeft || this.k.KeyA; }
+      get der() { return this.k.ArrowRight || this.k.KeyD; }
+      get saltar() { return this.k.Space || this.k.ArrowUp || this.k.KeyW || this.k.KeyZ; }
+      get correr() { return this.k.ShiftLeft || this.k.ShiftRight || this.k.KeyX; }
+    }
+
+    /* ============ sonido ============ */
+    class Sonido {
+      constructor() { this.ctx = null; }
+      tono(f, d = .1, t = "square", f2) {
+        try {
+          this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+          const a = this.ctx, o = a.createOscillator(), g = a.createGain(), n = a.currentTime;
+          o.type = t; o.frequency.setValueAtTime(f, n);
+          if (f2) o.frequency.exponentialRampToValueAtTime(f2, n + d);
+          g.gain.setValueAtTime(.05, n); g.gain.exponentialRampToValueAtTime(.001, n + d);
+          o.connect(g).connect(a.destination); o.start(); o.stop(n + d);
+        } catch (e) { /* sin audio */ }
+      }
+      salto() { this.tono(300, .18, "square", 700); }
+      moneda() { this.tono(988, .08); setTimeout(() => this.tono(1319, .2), 80); }
+      pisar() { this.tono(220, .12, "square", 90); }
+      golpe() { this.tono(120, .08); }
+      muerte() { this.tono(500, .7, "sawtooth", 60); }
+      victoria() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tono(f, .22), i * 140)); }
+    }
+
+    /* ============ entidades ============ */
+    class Entidad {
+      constructor(x, y, w, h) { Object.assign(this, { x, y, w, h, vx: 0, vy: 0, suelo: false }); }
+      solapa(o) { return this.x < o.x + o.w && this.x + this.w > o.x && this.y < o.y + o.h && this.y + this.h > o.y; }
+      mover(nivel) {
+        const T = CFG.T; let choqueX = 0; const golpes = [];
+        this.x += this.vx;
+        if (this.vx) for (const b of nivel.cercanos(this)) {
+          if (!this.solapa(b)) continue;
+          if (this.vx > 0) { this.x = b.x - this.w; choqueX = 1; } else { this.x = b.x + T; choqueX = -1; }
+        }
+        this.y += this.vy; this.suelo = false; let choqueY = false;
+        for (const b of nivel.cercanos(this)) {
+          if (!this.solapa(b)) continue;
+          if (this.vy > 0) { this.y = b.y - this.h; this.suelo = true; choqueY = true; }
+          else if (this.vy < 0) { this.y = b.y + T; golpes.push(b); choqueY = true; }
+        }
+        if (choqueY) this.vy = 0;
+        return { choqueX, golpes };
+      }
+    }
+
+    class Bloque {
+      constructor(c, f, tipo) { this.c = c; this.f = f; this.x = c * CFG.T; this.y = f * CFG.T; this.w = this.h = CFG.T; this.tipo = tipo; this.rebote = 0; }
+      actualizar() { if (this.rebote > 0) this.rebote--; }
+      golpear() { this.rebote = 8; }
+      dibujar(c, cx) {
+        const T = CFG.T, x = this.x - cx, y = this.y - (this.rebote ? Math.sin(this.rebote / 8 * Math.PI) * 8 : 0);
+        const r = (col, a, b, w, h) => { c.fillStyle = col; c.fillRect(x + a, y + b, w, h); };
+        switch (this.tipo) {
+          case "suelo":
+            r("#c84c0c", 0, 0, T, T); r("rgba(0,0,0,.35)", 0, 19, T, 2); r("rgba(0,0,0,.35)", 19, 0, 2, 19); r("rgba(0,0,0,.35)", 9, 21, 2, 19); r("rgba(0,0,0,.35)", 29, 21, 2, 19);
+            if (this.f === 9) { r("#3fae3a", 0, 0, T, 9); r("#2b7d28", 0, 9, T, 3); }
+            break;
+          case "piedra":
+            r("#d8a060", 0, 0, T, T); r("#f6d9a8", 0, 0, T, 4); r("#f6d9a8", 0, 0, 4, T); r("#8a5a24", 0, T - 4, T, 4); r("#8a5a24", T - 4, 0, 4, T);
+            break;
+          case "ladrillo":
+            r("#b5532a", 0, 0, T, T); r("#2a1208", 0, 12, T, 2); r("#2a1208", 0, 26, T, 2); r("#2a1208", 20, 0, 2, 12); r("#2a1208", 10, 14, 2, 12); r("#2a1208", 30, 14, 2, 12); r("#2a1208", 20, 28, 2, 12);
+            break;
+          case "pregunta":
+            r("#f8b800", 0, 0, T, T); r("#fff0a0", 0, 0, T, 3); r("#a06000", 0, T - 3, T, 3); r("#a06000", 0, 0, 3, T); r("#a06000", T - 3, 0, 3, T);
+            c.font = "bold 26px monospace"; c.textAlign = "center"; c.fillStyle = "#7a3b00"; c.fillText("?", x + T / 2 + 1, y + 29);
+            c.fillStyle = "#fff"; c.fillText("?", x + T / 2, y + 28);
+            break;
+          case "usado":
+            r("#8a6d3b", 0, 0, T, T); r("#5a4520", 0, 0, T, 3); r("#5a4520", 0, T - 3, T, 3); r("#5a4520", 0, 0, 3, T); r("#5a4520", T - 3, 0, 3, T);
+            break;
+          case "tubo":
+            r("#1fa83a", 0, 0, T, T); r("#7be08a", 7, 0, 7, T); r("#0b5a1c", T - 8, 0, 8, T);
+            if (this.cima) r("#0b5a1c", 0, 0, T, 3);
+            break;
+        }
+      }
+    }
+
+    class Moneda {
+      constructor(x, y, popup = false) { this.x = x; this.y = y; this.w = 20; this.h = 22; this.t = Math.random() * 6; this.popup = popup; this.vy = popup ? -8 : 0; this.vida = 32; this.recogida = false; }
+      actualizar() { if (!this.popup) return true; this.y += this.vy; this.vy += .5; return --this.vida > 0; }
+      dibujar(c, cx, t) {
+        const x = this.x - cx, w = Math.abs(Math.cos(t / 12 + this.t)) * 8 + 2;
+        c.fillStyle = "#f8c800"; c.strokeStyle = "#a86c00"; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(x, this.y, w, 11, 0, 0, 7); c.fill(); c.stroke();
+      }
+    }
+
+    class Particula {
+      constructor(x, y) { this.x = x; this.y = y; this.vx = (Math.random() - .5) * 6; this.vy = -Math.random() * 7 - 2; this.vida = 40; }
+      actualizar() { this.x += this.vx; this.y += this.vy; this.vy += .5; return --this.vida > 0; }
+      dibujar(c, cx) { c.fillStyle = "#b5532a"; c.fillRect(this.x - cx, this.y, 9, 9); }
+    }
+
+    class Enemigo extends Entidad {
+      constructor(x, y) { super(x, y, 32, 32); this.vx = -1; this.aplastado = 0; this.vivo = true; this.t = 0; }
+      actualizar(n) {
+        if (this.aplastado) { if (--this.aplastado === 0) this.vivo = false; return; }
+        this.t++; this.vy = Math.min(this.vy + CFG.GRAV, CFG.VCAIDA);
+        const r = this.mover(n); if (r.choqueX) this.vx = -this.vx;
+        if (this.y > CFG.H + 80) this.vivo = false;
+      }
+      dibujar(c, cx) {
+        const x = this.x - cx, y = this.y; if (x < -50 || x > CFG.W + 50) return;
+        if (this.aplastado) { c.fillStyle = "#8b4513"; c.fillRect(x, y + 22, 32, 10); return; }
+        c.fillStyle = "#8b4513"; c.beginPath(); c.ellipse(x + 16, y + 14, 16, 14, 0, Math.PI, 0); c.fill(); c.fillRect(x + 1, y + 14, 30, 8);
+        c.fillStyle = "#f0c898"; c.fillRect(x + 8, y + 20, 16, 8);
+        c.fillStyle = "#3a1a08"; const s = Math.floor(this.t / 8) % 2;
+        c.fillRect(x + (s ? 2 : 6), y + 26, 10, 6); c.fillRect(x + (s ? 20 : 16), y + 26, 10, 6);
+        c.fillStyle = "#fff"; c.fillRect(x + 6, y + 8, 8, 9); c.fillRect(x + 18, y + 8, 8, 9);
+        c.fillStyle = "#000"; c.fillRect(x + 10, y + 12, 3, 5); c.fillRect(x + 19, y + 12, 3, 5);
+        c.fillRect(x + 6, y + 6, 9, 2); c.fillRect(x + 17, y + 6, 9, 2);
+      }
+    }
+
+    class Mario extends Entidad {
+      constructor(x, y) { super(x, y, 26, 36); this.dir = 1; this.muerto = false; this.t = 0; this.coy = 0; this.buf = 0; this.prev = false; }
+      actualizar(j) {
+        if (this.muerto) { this.vy += CFG.GRAV; this.y += this.vy; return; }
+        const c = j.controles, n = j.nivel, max = c.correr ? CFG.VMAX * 1.45 : CFG.VMAX;
+        if (c.der && !c.izq) { this.vx += CFG.ACEL; this.dir = 1; }
+        else if (c.izq && !c.der) { this.vx -= CFG.ACEL; this.dir = -1; }
+        else { this.vx *= this.suelo ? CFG.FRIC : .96; if (Math.abs(this.vx) < .1) this.vx = 0; }
+        this.vx = Math.max(-max, Math.min(max, this.vx));
+        const p = !!c.saltar;
+        if (p && !this.prev) this.buf = 6; this.prev = p; if (this.buf > 0) this.buf--;
+        if (this.suelo) this.coy = 6; else if (this.coy > 0) this.coy--;
+        if (this.buf > 0 && this.coy > 0) { this.vy = CFG.SALTO; this.coy = 0; this.buf = 0; this.suelo = false; j.sonido.salto(); }
+        if (!p && this.vy < -4) this.vy = -4;
+        this.vy = Math.min(this.vy + CFG.GRAV, CFG.VCAIDA);
+        const r = this.mover(n);
+        if (r.choqueX) this.vx = 0;
+        if (r.golpes.length) {
+          const cx = this.x + this.w / 2;
+          r.golpes.sort((a, b) => Math.abs(a.x + 20 - cx) - Math.abs(b.x + 20 - cx));
+          j.golpeBloque(r.golpes[0]);
+        }
+        if (this.x < j.camX) { this.x = j.camX; this.vx = 0; }
+        this.t += Math.abs(this.vx) * .12;
+        if (this.y > CFG.H + 40) j.morir();
+      }
+      dibujar(c, cx) {
+        const x = Math.round(this.x - cx), y = Math.round(this.y);
+        c.save(); c.translate(x + this.w / 2, y); c.scale(this.dir, 1);
+        const R = "#e52521", B = "#2a4bd8", S = "#f8b878", M = "#6b3a14", f = (col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
+        f(R, -10, 0, 18, 6); f(R, -12, 5, 26, 4);
+        f(M, -13, 9, 6, 8); f(S, -7, 9, 18, 10); f("#000", 5, 11, 3, 4); f(M, 2, 16, 11, 3); f(S, 11, 13, 4, 5);
+        f(R, -10, 19, 20, 8); f(B, -9, 23, 18, 9); f(B, -9, 19, 4, 5); f(B, 5, 19, 4, 5);
+        f("#fc0", -6, 25, 3, 3); f("#fc0", 3, 25, 3, 3);
+        f(S, this.suelo ? 7 : 8, this.suelo ? 25 : 18, 6, 6);
+        const s = this.suelo ? Math.floor(this.t) % 2 : 2;
+        if (s === 0) { f(M, -12, 32, 11, 4); f(M, 3, 32, 10, 4); } else if (s === 1) { f(M, -8, 32, 8, 4); f(M, 0, 32, 12, 4); } else { f(M, -13, 31, 11, 5); f(M, 4, 31, 11, 5); }
+        c.restore();
+      }
+    }
+
+    /* ============ nivel ============ */
+    class Nivel {
+      constructor() { this.bloques = new Map(); this.monedas = []; this.enemigos = []; this.ancho = COLS * CFG.T; this.metaX = 110 * CFG.T + 17; this.generar(); }
+      poner(c, f, t) { this.bloques.set(c + "," + f, new Bloque(c, f, t)); }
+      quitar(b) { this.bloques.delete(b.c + "," + b.f); }
+      obtener(c, f) { return this.bloques.get(c + "," + f); }
+      cercanos(e) {
+        const T = CFG.T, r = [];
+        for (let c = Math.floor(e.x / T); c <= Math.floor((e.x + e.w - 1) / T); c++)
+          for (let f = Math.floor(e.y / T); f <= Math.floor((e.y + e.h - 1) / T); f++) { const b = this.obtener(c, f); if (b) r.push(b); }
+        return r;
+      }
+      generar() {
+        const T = CFG.T, p = (c, f, t) => this.poner(c, f, t), huecos = [[28, 30], [62, 64], [85, 87]];
+        for (let c = 0; c < COLS; c++) { if (huecos.some(h => c >= h[0] && c <= h[1])) continue; p(c, 9, "suelo"); p(c, 10, "suelo"); }
+        [16, 18, 20].forEach(c => p(c, 6, "ladrillo"));[12, 17, 19].forEach(c => p(c, 6, "pregunta")); p(18, 3, "pregunta");
+        for (let c = 40; c <= 44; c++) p(c, 6, "ladrillo"); p(42, 6, "pregunta");
+        for (let c = 47; c <= 50; c++) p(c, 3, "ladrillo");
+        for (let c = 66; c <= 70; c++) p(c, 6, "ladrillo"); p(68, 6, "pregunta"); p(68, 3, "pregunta");
+        [[24, 2], [52, 3], [74, 2]].forEach(([c, h]) => { for (let i = 0; i < h; i++) { p(c, 8 - i, "tubo"); p(c + 1, 8 - i, "tubo"); } this.obtener(c, 9 - h).cima = true; this.obtener(c + 1, 9 - h).cima = true; });
+        for (let i = 0; i < 6; i++) for (let h = 0; h <= i; h++) p(96 + i, 8 - h, "piedra");
+        const m = (c, f) => this.monedas.push(new Moneda(c * T + T / 2, f * T + T / 2));
+        for (let c = 13; c <= 15; c++) m(c, 8);
+        m(28, 6); m(29, 5); m(30, 6); m(62, 6); m(63, 5); m(64, 6); m(85, 6); m(86, 5); m(87, 6);
+        for (let c = 41; c <= 43; c++) m(c, 5);
+        for (let c = 47; c <= 50; c++) m(c, 2);
+        for (let c = 76; c <= 79; c++) m(c, 8);
+        [20, 34, 48, 58, 70, 78, 90, 93].forEach(c => this.enemigos.push(new Enemigo(c * T + 4, 9 * T - 32)));
+      }
+    }
+
+    /* ============ juego ============ */
+    class Juego {
+      constructor(cv) {
+        this.cv = cv; this.ctx = cv.getContext("2d"); cv.width = CFG.W; cv.height = CFG.H;
+        this.controles = new Controles(); this.sonido = new Sonido();
+        this.estado = "inicio"; this.vidas = CFG.VIDAS; this.puntos = 0; this.monedas = 0; this.reloj = 0; this.acc = 0; this.ult = 0;
+        try { this.record = +localStorage.getItem("mario-record") || 0; } catch (e) { this.record = 0; }
+        this.reiniciarNivel();
+        addEventListener("keydown", e => {
+          if (e.code === "KeyP") this.pausa();
+          if (e.code === "Enter" && ["inicio", "gameover", "victoria"].includes(this.estado)) this.empezar();
+        });
+        cv.addEventListener("pointerdown", () => { if (["inicio", "gameover", "victoria"].includes(this.estado)) this.empezar(); });
+        this.bucle = this.bucle.bind(this); requestAnimationFrame(this.bucle);
+      }
+      pausa() { if (this.estado === "jugando") this.estado = "pausa"; else if (this.estado === "pausa") this.estado = "jugando"; }
+      empezar() { this.vidas = CFG.VIDAS; this.puntos = 0; this.monedas = 0; this.reiniciarNivel(); this.estado = "jugando"; }
+      reiniciarNivel() { this.nivel = new Nivel(); this.mario = new Mario(80, 324); this.camX = 0; this.efectos = []; this.tiempo = CFG.TIEMPO; }
+      guardarRecord() { if (this.puntos > this.record) { this.record = this.puntos; try { localStorage.setItem("mario-record", this.record); } catch (e) { /* sin almacenamiento */ } } }
+      morir() {
+        if (this.estado !== "jugando") return;
+        this.estado = "muriendo"; this.mario.muerto = true; this.mario.vy = -11; this.espera = 110; this.sonido.muerte();
+      }
+      golpeBloque(b) {
+        if (b.tipo === "pregunta") {
+          b.tipo = "usado"; b.golpear(); this.efectos.push(new Moneda(b.x + 20, b.y - 10, true));
+          this.monedas++; this.puntos += 200; this.sonido.moneda();
+        } else if (b.tipo === "ladrillo") {
+          this.nivel.quitar(b); this.puntos += 50; this.sonido.golpe();
+          for (let i = 0; i < 6; i++) this.efectos.push(new Particula(b.x + 15, b.y + 15));
+        } else { b.golpear(); this.sonido.golpe(); }
+      }
+      actualizar() {
+        this.reloj++;
+        const m = this.mario, n = this.nivel;
+        if (this.estado === "muriendo") {
+          m.actualizar(this);
+          if (--this.espera <= 0) {
+            if (--this.vidas <= 0) { this.estado = "gameover"; this.guardarRecord(); }
+            else { this.reiniciarNivel(); this.estado = "jugando"; }
+          }
+          return;
+        }
+        if (this.estado !== "jugando") return;
+        this.tiempo -= 1 / 60; if (this.tiempo <= 0) { this.morir(); return; }
+        m.actualizar(this);
+        for (const b of n.bloques.values()) b.actualizar();
+        for (const e of n.enemigos) {
+          if (!e.vivo) continue;
+          if (e.x < this.camX + CFG.W + 120) e.actualizar(n);
+          if (e.aplastado === 0 && m.solapa(e) && this.estado === "jugando") {
+            if (m.vy > 0 && m.y + m.h - e.y < 24) { e.aplastado = 30; m.vy = -8; this.puntos += 100; this.sonido.pisar(); }
+            else this.morir();
+          }
+        }
+        n.enemigos = n.enemigos.filter(e => e.vivo);
+        for (const o of n.monedas) {
+          if (!o.recogida && Math.abs(o.x - (m.x + m.w / 2)) < 18 && Math.abs(o.y - (m.y + m.h / 2)) < 26) {
+            o.recogida = true; this.monedas++; this.puntos += 100; this.sonido.moneda();
+          }
+        }
+        this.efectos = this.efectos.filter(e => e.actualizar());
+        if (m.x + m.w > n.metaX && this.estado === "jugando") {
+          this.estado = "victoria"; this.puntos += Math.floor(this.tiempo) * 10; this.guardarRecord(); this.sonido.victoria();
+        }
+        this.camX = Math.max(this.camX, Math.min(m.x - CFG.W * .4, n.ancho - CFG.W), 0);
+      }
+      /* --- dibujo --- */
+      nube(x, y) { const c = this.ctx; c.beginPath(); c.arc(x, y, 18, 0, 7); c.arc(x + 24, y - 10, 22, 0, 7); c.arc(x + 50, y, 18, 0, 7); c.fill(); c.fillRect(x, y, 50, 18); }
+      fondo() {
+        const c = this.ctx, cx = this.camX, g = c.createLinearGradient(0, 0, 0, CFG.H);
+        g.addColorStop(0, "#4a86f0"); g.addColorStop(1, "#a8d4ff"); c.fillStyle = g; c.fillRect(0, 0, CFG.W, CFG.H);
+        c.fillStyle = "#fff"; for (let i = -1; i < 4; i++) this.nube(i * 320 - (cx * .25 % 320) + 40, 60 + (i & 1) * 45);
+        for (let i = -1; i < 4; i++) {
+          const x = i * 400 - (cx * .5 % 400);
+          c.fillStyle = "#3fae3a"; c.beginPath(); c.ellipse(x + 120, 360, 110, 70, 0, Math.PI, 0); c.fill();
+          c.fillStyle = "#2f9a2c"; c.beginPath(); c.ellipse(x + 300, 360, 70, 44, 0, Math.PI, 0); c.fill();
+        }
+      }
+      meta(c, cx) {
+        const x = this.nivel.metaX - cx; if (x < -60 || x > CFG.W + 60) return;
+        c.fillStyle = "#ddd"; c.fillRect(x, 80, 6, 280); c.fillStyle = "#fc0"; c.beginPath(); c.arc(x + 3, 78, 8, 0, 7); c.fill();
+        c.fillStyle = "#1fa83a"; c.beginPath(); c.moveTo(x, 90); c.lineTo(x - 36, 108); c.lineTo(x, 126); c.fill();
+      }
+      txt(s, x, y, al = "left", sz = 16) {
+        const c = this.ctx; c.font = `bold ${sz}px ui-monospace,Menlo,Consolas,monospace`; c.textAlign = al;
+        c.fillStyle = "#000"; c.fillText(s, x + 2, y + 2); c.fillStyle = "#fff"; c.fillText(s, x, y);
+      }
+      pantalla(t1, t2, t3) {
+        const c = this.ctx; c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(0, 0, CFG.W, CFG.H);
+        this.txt(t1, CFG.W / 2, 180, "center", 40); this.txt(t2, CFG.W / 2, 230, "center", 18); if (t3) this.txt(t3, CFG.W / 2, 262, "center", 14);
+      }
+      dibujar() {
+        const c = this.ctx, cx = this.camX, T = CFG.T;
+        this.fondo(); this.meta(c, cx);
+        for (let col = Math.floor(cx / T); col <= Math.floor((cx + CFG.W) / T); col++)
+          for (let f = 0; f < FILAS; f++) { const b = this.nivel.obtener(col, f); if (b) b.dibujar(c, cx); }
+        this.nivel.monedas.forEach(o => { if (!o.recogida && Math.abs(o.x - cx - 400) < 450) o.dibujar(c, cx, this.reloj); });
+        this.nivel.enemigos.forEach(e => e.dibujar(c, cx));
+        this.efectos.forEach(e => e.dibujar(c, cx, this.reloj));
+        this.mario.dibujar(c, cx);
+        this.txt("PUNTOS " + String(this.puntos).padStart(6, "0"), 16, 28);
+        this.txt("● ×" + String(this.monedas).padStart(2, "0"), 230, 28);
+        this.txt("MUNDO 1-1", 340, 28);
+        this.txt("TIEMPO " + Math.max(0, Math.ceil(this.tiempo)), 490, 28);
+        this.txt("♥ ×" + this.vidas, 700, 28);
+        const e = this.estado, rec = "Récord: " + this.record;
+        if (e === "inicio") this.pantalla("SUPER PLATAFORMAS", "Pulsa Enter o toca la pantalla", rec);
+        else if (e === "pausa") this.pantalla("PAUSA", "Pulsa P para continuar");
+        else if (e === "gameover") this.pantalla("GAME OVER", "Pulsa Enter para reintentar", "Puntos: " + this.puntos + " · " + rec);
+        else if (e === "victoria") this.pantalla("¡NIVEL COMPLETADO!", "Puntos: " + this.puntos + " · " + rec, "Pulsa Enter para jugar de nuevo");
+      }
+      bucle(t) {
+        if (!this.ult) this.ult = t;
+        this.acc += Math.min(t - this.ult, 100); this.ult = t;
+        while (this.acc >= 1000 / 60) { this.actualizar(); this.acc -= 1000 / 60; }
+        this.dibujar(); requestAnimationFrame(this.bucle);
+      }
+    }
+
+    new Juego(document.getElementById("juego"));
+  </script>
+</body>
+
+</html>
