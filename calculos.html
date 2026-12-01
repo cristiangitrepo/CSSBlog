@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora con prompts</title>
+    <link rel="stylesheet" href="calculos.css">
+</head>
+
+<body>
+    <header>
+        <h1>Calculadora con prompts</h1>
+        <p>Pulsa una operación y introduce los valores cuando te los pida.</p>
+    </header>
+
+    <main>
+        <section>
+            <h2>Operaciones básicas</h2>
+            <button type="button" data-operacion="sumar" data-args="2">Sumar</button>
+            <button type="button" data-operacion="restar" data-args="2">Restar</button>
+            <button type="button" data-operacion="multiplicar" data-args="2">Multiplicar</button>
+            <button type="button" data-operacion="dividir" data-args="2">Dividir</button>
+        </section>
+
+        <section>
+            <h2>Potencias y raíces</h2>
+            <button type="button" data-operacion="potencia" data-args="2">Potencia</button>
+            <button type="button" data-operacion="raizCuadrada" data-args="1">Raíz cuadrada</button>
+            <button type="button" data-operacion="raizCubica" data-args="1">Raíz cúbica</button>
+        </section>
+
+        <section>
+            <h2>Trigonometría (en radianes)</h2>
+            <button type="button" data-operacion="seno" data-args="1">Seno</button>
+            <button type="button" data-operacion="coseno" data-args="1">Coseno</button>
+            <button type="button" data-operacion="tangente" data-args="1">Tangente</button>
+        </section>
+
+        <section>
+            <h2>Logaritmos</h2>
+            <button type="button" data-operacion="logaritmoNatural" data-args="1">Logaritmo natural</button>
+            <button type="button" data-operacion="logaritmoBase10" data-args="1">Logaritmo base 10</button>
+        </section>
+
+        <section>
+            <h2>Constantes</h2>
+            <button type="button" data-constante="PI">Mostrar PI</button>
+            <button type="button" data-constante="E">Mostrar E</button>
+        </section>
+
+        <section>
+            <h2>Operaciones complejas</h2>
+            <button type="button" data-operacion="calcularAreaCirculo" data-args="1">Calcular area</button>
+            <button type="button" data-operacion="calcularTeoremaPitagoras" data-args="2">Calcular Pitagoras</button>
+            <button type="button" data-operacion="calcularLongitudCirculo" data-args="1">Calcular longitud circulo
+                <button type="button" data-operacion="calcularInteresComupuesto" data-args="3">Calcular interes
+                    compuesto</button>
+                <button type="button" data-operacion="pedirNombre" data-args="2">Pedir nombre</button>
+        </section>
+
+        <section aria-live="polite">
+            <h2>Resultado</h2>
+            <output id="resultado">Aún no hay resultado.</output>
+        </section>
+    </main>
+
+    <footer>
+        <p>Operaciones importadas desde <code>operaciones.js</code></p>
+    </footer>
+
+    <script type="module">
+        import * as operaciones from "./assets/js/operaciones.js";
+
+        const resultado = document.querySelector("#resultado");
+
+        // Pide un número por prompt. Devuelve null si se cancela y NaN si no es válido.
+        export function pedirNumero(mensaje) {
+            const texto = prompt(mensaje);
+            if (texto === null) return null;
+            if (texto.trim() === "") return NaN;
+            let valor = texto.replace(",", ".");
+            if (!Number.isNaN(valor)) {
+                return texto;
+            }
+            else {
+                return Number(valor);
+            }
+
+        }
+
+        export function ejecutarOperacion(nombre, cantidadArgs) {
+            const valores = [];
+
+            for (let i = 1; i <= cantidadArgs; i++) {
+                const mensaje = cantidadArgs === 1
+                    ? `${nombre}: introduce el parámetro`
+                    : `${nombre}: introduce el parámetro ${i} de ${cantidadArgs}`;
+                let valor = pedirNumero(mensaje);
+
+                if (valor === null) {
+                    resultado.textContent = "Operación cancelada.";
+                    return;
+                }
+                valores.push(valor);
+            }
+
+            const res = operaciones[nombre](...valores);
+            resultado.textContent = `${nombre}(${valores.join(", ")}) = ${res}`;
+        }
+
+        document.querySelector("main").addEventListener("click", (evento) => {
+            const boton = evento.target.closest("button");
+            if (!boton) return;
+
+            if (boton.dataset.operacion) {
+                ejecutarOperacion(boton.dataset.operacion, Number(boton.dataset.args));
+            } else if (boton.dataset.constante) {
+                const nombre = boton.dataset.constante;
+                resultado.textContent = `${nombre} = ${operaciones[nombre]}`;
+            }
+        });
+    </script>
+</body>
+
+</html>

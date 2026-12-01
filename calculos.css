@@ -1,0 +1,155 @@
+:root {
+    --fondo: #f4f6f8;
+    --superficie: #ffffff;
+    --texto: #1f2933;
+    --texto-suave: #616e7c;
+    --borde: #e1e5ea;
+    --primario: #2563eb;
+    --primario-hover: #1d4ed8;
+    --primario-activo: #1e40af;
+    --radio: 10px;
+    --sombra: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+}
+
+/* Cabecera */
+header {
+    padding: 2.5rem 1rem 1.5rem;
+    text-align: center;
+}
+
+h1 {
+    margin: 0 0 0.25rem;
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+header p {
+    margin: 0;
+    color: var(--texto-suave);
+}
+
+/* Contenido principal */
+main {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 1rem 2rem;
+    display: grid;
+    gap: 1rem;
+}
+
+section {
+    background: var(--superficie);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    padding: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+h2 {
+    flex: 0 0 100%;
+    margin: 0 0 0.25rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--texto-suave);
+}
+
+/* Botones */
+button {
+    padding: 0.55rem 1.1rem;
+    font: inherit;
+    font-weight: 500;
+    color: #fff;
+    background: var(--primario);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.05s ease;
+}
+
+button:hover {
+    background: var(--primario-hover);
+}
+
+button:active {
+    background: var(--primario-activo);
+    transform: translateY(1px);
+}
+
+button:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: 2px;
+}
+
+/* Constantes con estilo secundario */
+button[data-constante] {
+    color: var(--primario);
+    background: #eaf1fe;
+}
+
+button[data-constante]:hover {
+    background: #d8e5fd;
+}
+
+/* Resultado */
+output {
+    flex: 0 0 100%;
+    display: block;
+    padding: 0.9rem 1rem;
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: 1.05rem;
+    background: var(--fondo);
+    border: 1px solid var(--borde);
+    border-left: 4px solid var(--primario);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+
+/* Pie */
+footer {
+    margin-top: auto;
+    padding: 1.25rem 1rem;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--texto-suave);
+}
+
+code {
+    padding: 0.1rem 0.4rem;
+    font-size: 0.9em;
+    background: var(--borde);
+    border-radius: 4px;
+}
+
+@media (max-width: 480px) {
+    h1 {
+        font-size: 1.5rem;
+    }
+
+    button {
+        flex: 1 1 calc(50% - 0.3rem);
+    }
+}
